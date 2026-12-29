@@ -32,8 +32,13 @@ pub struct Done {
     pub face: Option<Rect>,
 }
 
+enum Order {
+    Work(Job),
+    Reset,
+}
+
 pub struct Worker {
-    jobs: Option<Sender<Job>>,
+    orders: Option<Sender<Order>>,
     done: Receiver<Result<Done, String>>,
     thread: Option<JoinHandle<()>>,
     in_flight: usize,
@@ -48,6 +53,27 @@ struct Models {
 }
 
 impl Models {
+    fn new(eye_contact: bool) -> Result<Models, String> {
+        Ok(Models {
+            tracker: FaceTracker::new(1).map_err(|e| e.to_string())?,
+            eyes: match eye_contact {
+                true => Some(EyeCorrector::new(1).map_err(|e| e.to_string())?),
+                false => None,
+            },
+            face: None,
+            wait: 0,
+        })
+    }
+
+    fn reset(&mut self) {
+        self.tracker.reset();
+        if let Some(eyes) = &mut self.eyes {
+            eyes.reset();
+        }
+        self.face = None;
+        self.wait = 0;
+    }
+
     fn run(&mut self, job: Job) -> Result<Done, String> {
         let Job {
             mut frame,
@@ -87,29 +113,37 @@ impl Models {
 
 impl Worker {
     pub fn new(eye_contact: bool) -> Result<Worker, String> {
-        let mut models = Models {
-            tracker: FaceTracker::new(1).map_err(|e| e.to_string())?,
-            eyes: match eye_contact {
-                true => Some(EyeCorrector::new(1).map_err(|e| e.to_string())?),
-                false => None,
-            },
-            face: None,
-            wait: 0,
-        };
-        let (jobs, todo) = channel::<Job>();
+        Worker::spawn(Models::new(eye_contact)?)
+    }
+
+    /// A worker that found `face` on the frame before.
+    #[cfg(test)]
+    pub fn following(face: Face) -> Result<Worker, String> {
+        let mut models = Models::new(false)?;
+        (models.face, models.wait) = (Some(face), FRAMING_INTERVAL - 1);
+        Worker::spawn(models)
+    }
+
+    fn spawn(mut models: Models) -> Result<Worker, String> {
+        let (orders, todo) = channel();
         let (finished, done) = channel();
         let thread = std::thread::Builder::new()
             .name("face-effects".into())
             .spawn(move || {
-                for job in todo {
-                    if finished.send(models.run(job)).is_err() {
-                        break;
+                for order in todo {
+                    match order {
+                        Order::Work(job) => {
+                            if finished.send(models.run(job)).is_err() {
+                                break;
+                            }
+                        }
+                        Order::Reset => models.reset(),
                     }
                 }
             })
             .map_err(|e| e.to_string())?;
         Ok(Worker {
-            jobs: Some(jobs),
+            orders: Some(orders),
             done,
             thread: Some(thread),
             in_flight: 0,
@@ -117,10 +151,21 @@ impl Worker {
     }
 
     pub fn start(&mut self, job: Job) -> Result<(), String> {
-        let jobs = self.jobs.as_ref().ok_or("the face thread is gone")?;
-        jobs.send(job).map_err(|_| "the face thread ended")?;
+        self.send(Order::Work(job))?;
         self.in_flight += 1;
         Ok(())
+    }
+
+    /// Forgets the face: the jobs started from here on are of another source.
+    pub fn reset(&mut self) -> Result<(), String> {
+        self.send(Order::Reset)
+    }
+
+    fn send(&self, order: Order) -> Result<(), String> {
+        let orders = self.orders.as_ref().ok_or("the face thread is gone")?;
+        orders
+            .send(order)
+            .map_err(|_| "the face thread ended".into())
     }
 
     /// The oldest finished picture. Waits for one while more than `behind` are in the works.
@@ -140,7 +185,7 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        self.jobs = None;
+        self.orders = None;
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }

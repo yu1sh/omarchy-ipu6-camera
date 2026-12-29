@@ -119,6 +119,51 @@ fn it_is_at_most_one_picture_behind() {
     }
 }
 
+#[test]
+fn a_new_source_does_not_get_the_face_of_the_old_one() {
+    // Small and off centre, so that following it would move the crop.
+    let face = || ec_vision::Face {
+        points: (0..ec_vision::POINT_COUNT)
+            .map(|i| {
+                [
+                    300.0 + (i % 20) as f32 * 10.0,
+                    300.0 + (i / 20) as f32 * 10.0,
+                    0.0,
+                ]
+            })
+            .collect(),
+        confidence: 1.0,
+        head: Default::default(),
+        eye_open: [1.0; 2],
+        roi: ec_vision::Roi {
+            cx: 400.0,
+            cy: 420.0,
+            side: 300.0,
+            rotation: 0.0,
+        },
+        redetected: false,
+    };
+    for (flags, cropped) in [
+        (0, true),
+        (obc_module_sdk::abi::OBC_FRAME_FLAG_NEW_SOURCE, false),
+    ] {
+        let mut chain = Chain::default();
+        load(&mut chain, &[c"auto-frame"]);
+        chain.worker = Some(Worker::following(face()).unwrap());
+        let mut buf = noise();
+        let mut f = raw(&mut buf, W);
+        // The crop starts to move on the second picture.
+        for (pts_ns, flags) in [(0, flags), (100_000_000, 0)] {
+            (f.pts_ns, f.flags) = (pts_ns, flags);
+            chain
+                .process(&Frame::new(&f).unwrap(), &Frame::new(&f).unwrap(), &[])
+                .unwrap();
+        }
+        chain.collect(0).unwrap();
+        assert_eq!(chain.last.as_ref().unwrap().crop.is_some(), cropped);
+    }
+}
+
 /// `FACE_NV12` names a 1920x1080 NV12 picture with one face in it.
 #[test]
 #[ignore = "needs a picture, and measures"]
