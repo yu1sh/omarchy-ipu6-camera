@@ -99,8 +99,9 @@ These took most of the work, and may help on other computers:
 
 - After suspend the camera controller can stop until a restart
   ([intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)).
-- The driver does not build on Linux 7.4 yet
-  ([intel/ipu6-drivers#478](https://github.com/intel/ipu6-drivers/issues/478)).
+- Linux 7.4 changed the internals the driver depends on. The driver is adapted and builds for 7.4,
+  but no camera has been tested on it yet. It is not built for later kernels, where the camera stays off
+  until this repository is updated.
 - Versions of the Intel sources and of omarchy-broadcast are pinned. Updates arrive only here.
 - While these packages are installed, other programs cannot use the camera through libcamera.
 

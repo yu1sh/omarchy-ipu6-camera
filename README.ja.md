@@ -94,8 +94,8 @@ systemd の追加設定を置きます。
 
 - スリープから復帰したあと、再起動するまでカメラが止まることがあります
   （[intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)）。
-- Linux 7.4 では、まだドライバーをビルドできません
-  （[intel/ipu6-drivers#478](https://github.com/intel/ipu6-drivers/issues/478)）。
+- Linux 7.4 では、ドライバーが頼るカーネルの内部構造が変わりました。7.4 に合わせてあり、ビルドもできますが、
+  実機のカメラではまだ試していません。7.5 以降ではビルドされず、このリポジトリを更新するまでカメラは使えません。
 - Intel のソースと omarchy-broadcast の版は固定しています。更新はこのリポジトリを通してだけ届きます。
 - 導入中は、ほかのプログラムが libcamera でこのカメラを使えません。
 

@@ -1,7 +1,7 @@
 # Intel IPU6 camera stack for the OV02C10 in the Dell XPS 14 9440.
 pkgname=intel-ipu6-camera-ov02c10
 pkgver=1.0.0
-pkgrel=5
+pkgrel=6
 pkgdesc='Intel IPU6 processing driver, camera HAL and GStreamer source for OV02C10 (Meteor Lake)'
 arch=('x86_64')
 url='https://github.com/intel/ipu6-camera-hal'
@@ -22,23 +22,25 @@ source=("https://github.com/intel/ipu6-drivers/archive/$_drv.tar.gz"
         "https://github.com/intel/ipu6-camera-bins/archive/$_bin.tar.gz"
         "https://github.com/intel/icamerasrc/archive/$_src.tar.gz"
         'dkms.conf' 'psys.mk' '70-intel-ipu6-camera.rules' 'modprobe.conf' 'modules-load.conf'
-        'icamerasrc-device-name-lifetime.patch' 'hal-failed-open.patch')
+        'icamerasrc-device-name-lifetime.patch' 'hal-failed-open.patch' 'psys-linux-7.4.patch')
 sha256sums=('510c303b712a9808af79d2ec6cc21d60861ed9a5fa34fa021fa3c2285ed3db9f'
             'e16b937b01652ebcb09c1c1801e43e6e7a6c336c16b0332a57d4bc4a518503d7'
             'c3364424576064912e3d40fd34c25c32a95f634be24b1b0011b2551c042170d5'
             'e5a985865374bf6b9ae0fdb51c42295b3834ca6f9da5a764c4690e5daadb28b3'
-            '253179e0282e5ae2aa94073e186e46459d8f34feb55b0338227c0122ef513b7a'
-            '036f93149c28592ab490399db78ebfa57dcc7e9d12569e247d5641875b352036'
+            'ee7bb7f56acf26b067be168a31e49b54aac8d2499cd1eb646a553b9e45f21d59'
+            '85875d8cb787ce31e22e649c0f4b1cf814a5f72ed53acffe2f81d3b6e302472d'
             '95a6c37fc49a031e95ca3590bdb0f3046e4dfbdc9e7b4c2dd22b6ca57a7f33ce'
             '22c84d7f5eeea6a427aa70e41929ec7468756d61d631e390ef9a3a46d37b0253'
             'bb87430ef8c13d597c0ffb202d001b59bb865a2637fbf2c612e977a379b06270'
             '47df44dd61628496df4967b9a06cab8be63a10f0ddc2141eab54137db42245f6'
-            '9023b9601b52dca4418b921f9654a606a539b7273f4ed597561e6838109a0fb8')
+            '9023b9601b52dca4418b921f9654a606a539b7273f4ed597561e6838109a0fb8'
+            'a651aa34b45eb3065c027167340a1802ae7379914006e11818e4978f89422673')
 _plat=ipu6epmtl
 
 prepare() {
   cd "$srcdir/ipu6-drivers-$_drv"
   patch -Np1 -i patches/0001-v6.10-IPU6-headers-used-by-PSYS.patch
+  patch -Np1 -i "$srcdir/psys-linux-7.4.patch"
 
   patch -d "$srcdir/icamerasrc-$_src" -Np1 -i "$srcdir/icamerasrc-device-name-lifetime.patch"
   patch -d "$srcdir/ipu6-camera-hal-$_hal" -Np1 -i "$srcdir/hal-failed-open.patch"
@@ -105,6 +107,7 @@ package() {
   cp -r "$s/drivers/media/pci/intel/ipu6/psys" "$d/psys"
   cp "$s"/drivers/media/pci/intel/ipu6/*.h "$s"/drivers/media/pci/intel/*.h "$d/"
   cp -r "$s/include" "$d/include"
+  cp -r "$s/drivers/media/pci/intel/ipu6/linux-7.4" "$d/linux-7.4"
   install -m644 "$srcdir/psys.mk" "$d/psys/Makefile"
   install -m644 "$srcdir/dkms.conf" "$d/dkms.conf"
   sed -i "s/@VERSION@/$pkgver/" "$d/dkms.conf"
