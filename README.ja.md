@@ -92,10 +92,15 @@ systemd の追加設定を置きます。
 
 ## 分かっている制限
 
+- カメラが動いている間は、スリープに失敗して電源が入ったままになることがあります。スリープする前や、ふたを閉じる前に、
+  カメラを使うアプリを閉じて数秒待ってください。
 - スリープから復帰したあと、再起動するまでカメラが止まることがあります
-  （[intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)）。
+  （[intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)）。似た Dell の機種で報告されています。
+  XPS 14 9440 で試した1回のスリープでは起きませんでした。
 - Linux 7.4 では、ドライバーが頼るカーネルの内部構造が変わりました。7.4 に合わせてあり、ビルドもできますが、
   実機のカメラではまだ試していません。7.5 以降ではビルドされず、このリポジトリを更新するまでカメラは使えません。
+- `intel-ipu6-camera-ov02c10` の 1.0.0-5 以前も Linux 7.4 でビルドできますが、内部構造が合わず、PC が不安定になる
+  おそれがあります。7.4 に上げる前に、1.0.0-6 以降へ更新してください。
 - Intel のソースと omarchy-broadcast の版は固定しています。更新はこのリポジトリを通してだけ届きます。
 - 導入中は、ほかのプログラムが libcamera でこのカメラを使えません。
 
@@ -107,6 +112,8 @@ journalctl --user -u omarchy-broadcastd -b           # 本体の記録
 dkms status intel-ipu6-psys                          # 今のカーネルで installed と出れば正常
 cat /sys/class/video4linux/video60/name              # Omarchy Broadcast と出れば正常
 ```
+
+アプリの一覧にカメラが出ないときは、そのアプリが PipeWire のカメラに対応しているかを確かめ、起動し直してください。
 
 ## ライセンス
 

@@ -97,11 +97,16 @@ These took most of the work, and may help on other computers:
 
 ## Known limits
 
+- The computer may fail to suspend while the camera is running, and stays on. Close the app that uses
+  the camera and wait a few seconds before you suspend or close the lid.
 - After suspend the camera controller can stop until a restart
-  ([intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)).
+  ([intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)). This is reported on
+  similar Dell computers. It did not happen in the one suspend tried on the XPS 14 9440.
 - Linux 7.4 changed the internals the driver depends on. The driver is adapted and builds for 7.4,
   but no camera has been tested on it yet. It is not built for later kernels, where the camera stays off
   until this repository is updated.
+- `intel-ipu6-camera-ov02c10` 1.0.0-5 and older also build on Linux 7.4, but do not match it and could
+  make the computer unstable. Update to 1.0.0-6 or newer before you move to 7.4.
 - Versions of the Intel sources and of omarchy-broadcast are pinned. Updates arrive only here.
 - While these packages are installed, other programs cannot use the camera through libcamera.
 
