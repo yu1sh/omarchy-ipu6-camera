@@ -45,6 +45,17 @@ To update, run `git pull` and `./install.sh` again. To remove everything, run `.
 
 ## Use
 
+The easiest way is from the top bar, with the
+[omarchy-camera-effects](https://github.com/yu1sh/omarchy-camera-effects) plugin:
+
+```sh
+omarchy plugin add https://github.com/yu1sh/omarchy-camera-effects --enable --yes
+```
+
+![The plugin's panel, with the background, eye contact and auto-framing settings](https://raw.githubusercontent.com/yu1sh/omarchy-camera-effects/main/docs/panel.png)
+
+The same settings are available in a terminal:
+
 ```sh
 omarchy-broadcast effect blur --strength 0.7
 omarchy-broadcast effect replace --image ~/Pictures/office.jpg

@@ -44,6 +44,17 @@ Chrome と Chromium は、PipeWire を通してカメラを見つけます。`~/
 
 ## 使い方
 
+トップバーから操作するのが簡単です。プラグイン
+[omarchy-camera-effects](https://github.com/yu1sh/omarchy-camera-effects) を追加してください。
+
+```sh
+omarchy plugin add https://github.com/yu1sh/omarchy-camera-effects --enable --yes
+```
+
+![背景、視線補正、自動フレーミングの設定が並ぶ、プラグインのパネル](https://raw.githubusercontent.com/yu1sh/omarchy-camera-effects/main/docs/panel.png)
+
+同じ設定は、端末からも変えられます。
+
 ```sh
 omarchy-broadcast effect blur --strength 0.7
 omarchy-broadcast effect replace --image ~/Pictures/office.jpg
