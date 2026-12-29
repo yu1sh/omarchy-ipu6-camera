@@ -305,6 +305,9 @@ impl Instance for Chain {
             .as_mut()
             .is_some_and(|w| matches!(w.finished(0), Ok(Some(_))))
         {}
+        if let Some(w) = &mut self.worker {
+            w.reset().map_err(failed)?;
+        }
         if let Some(f) = &mut self.framer {
             f.reset();
         }

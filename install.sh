@@ -20,17 +20,32 @@ echo "== 1/5 Packages from the repositories"
 v4l2=v4l2loopback-dkms headers=linux-headers
 case $(uname -r) in *-omarchy) v4l2=linux-omarchy-v4l2loopback headers=linux-omarchy-headers;; esac
 sudo pacman -S --needed base-devel dkms "$headers" "$v4l2" onnxruntime-cpu
+# The next start boots the installed kernel, which can be newer than the running one.
+base=$(cat "/usr/lib/modules/$(uname -r)/pkgbase" 2>/dev/null) || base=${headers%-headers}
+kernel=$(pacman -Qql "$base" 2>/dev/null | sed -n 's|^/usr/lib/modules/\([^/]*\)/vmlinuz$|\1|p') || true
+kernel=${kernel:-$(uname -r)}
 
 echo "== 2/5 Build"
 ./build.sh
 
 echo "== 3/5 Stop the virtual camera"
-if [ -d /sys/module/v4l2loopback ]; then
+restore() {
+  echo "The installation did not finish. Starting the virtual camera again." >&2
+  sudo modprobe v4l2loopback || echo "Could not load v4l2loopback. Restart the computer to get the camera back." >&2
+  [ -z "$daemon" ] || systemctl --user restart omarchy-broadcastd.service || true
+  systemctl --user restart wireplumber.service || true
+}
+if [ "$kernel" != "$(uname -r)" ]; then
+  # The modules of the running kernel may be gone: once unloaded, v4l2loopback could not come back.
+  echo "Skipped: kernel $kernel is installed, but $(uname -r) is running. The new version starts after a restart."
+elif [ -d /sys/module/v4l2loopback ]; then
+  daemon=
+  ! systemctl --user is-active -q omarchy-broadcastd.service || daemon=1
+  trap restore EXIT
   systemctl --user stop wireplumber.service
   systemctl --user stop omarchy-broadcastd.service 2>/dev/null || true
-  sudo modprobe -r v4l2loopback || {
-    systemctl --user start wireplumber.service
-    die "The virtual camera is in use. Close browsers and other camera apps, then run this again."; }
+  sudo modprobe -r v4l2loopback ||
+    die "The virtual camera is in use. Close browsers and other camera apps, then run this again."
   systemctl --user start wireplumber.service
 fi
 
@@ -52,13 +67,33 @@ install -Dm644 config/50-ipu6-camera.conf "$conf/wireplumber/wireplumber.conf.d/
 echo "== 5/5 Start"
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=intel-ipu6-psys
-sudo modprobe v4l2loopback
 systemctl --user daemon-reload
 systemctl --user enable omarchy-broadcastd.service
-systemctl --user restart omarchy-broadcastd.service wireplumber.service
-sleep 3
-dkms status intel-ipu6-psys
-omarchy-broadcast status
+if [ "$kernel" = "$(uname -r)" ]; then
+  sudo modprobe v4l2loopback
+  systemctl --user restart omarchy-broadcastd.service wireplumber.service
+  trap - EXIT
+fi
+
+# Without the module, dkms still succeeds.
+driver=$(dkms status intel-ipu6-psys -k "$kernel")
+echo "$driver"
+if ! grep -q ': installed' <<<"$driver"; then
+  max=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL_MAX="\(.*\)"$/\1/p' packages/intel-ipu6-camera-ov02c10/dkms.conf)
+  if [ "$(printf '%s\n' "$max" "$kernel" | sort -V | tail -n 1)" = "$kernel" ]; then
+    why="The driver supports kernels up to ${max%.*} only. Start an older kernel, or wait for an update of this repository."
+  elif [ ! -d "/usr/lib/modules/$kernel/build" ]; then
+    why="The headers of this kernel are missing. Install them, then run: sudo dkms autoinstall -k $kernel"
+  else
+    why="The build failed. To see why, run: sudo dkms autoinstall -k $kernel"
+  fi
+  die "The packages are installed, but the camera will not work: there is no intel-ipu6-psys driver for kernel $kernel.
+$why"
+fi
+if [ "$kernel" = "$(uname -r)" ]; then
+  sleep 3
+  omarchy-broadcast status
+fi
 echo
 echo "Now restart the computer, then choose \"Omarchy Broadcast\" as the camera in your apps."
 grep -qs WebRtcPipeWireCamera "$conf"/{chrome,chromium,brave}-flags.conf ||
