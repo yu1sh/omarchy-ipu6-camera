@@ -1,0 +1,10 @@
+diff --git a/crates/ec-vision/Cargo.toml b/crates/ec-vision/Cargo.toml
+index 53a15c8..0cb992b 100644
+--- a/crates/ec-vision/Cargo.toml
++++ b/crates/ec-vision/Cargo.toml
+@@ -8,4 +8,4 @@ rust-version.workspace = true
+ [dependencies]
+ ec-core.workspace = true
+ # ONNX Runtime, linked into the executable (the build downloads the prebuilt library once).
+-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "api-31"] }
++ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-29"] }

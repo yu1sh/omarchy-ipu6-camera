@@ -1,0 +1,59 @@
+pkgname=omarchy-broadcast-face-effects
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Eye contact and automatic framing for omarchy-broadcast, on the CPU'
+arch=('x86_64')
+url='https://github.com/yu1sh/omarchy-ipu6-camera'
+license=('MIT' 'Apache-2.0')
+depends=('omarchy-broadcast-module-abi>=1.6' 'omarchy-broadcast-module-abi<2' 'glibc' 'libgcc' 'onnxruntime>=1.29')
+makedepends=('cargo' 'git')
+options=('!lto')
+source=(
+  'omarchy-broadcast::git+https://github.com/rsd/omarchy-broadcast.git#commit=c7db6970fdb5303a49b7a776ee4901f90f38afbf'
+  'icontact::git+https://github.com/berkayozdemr/icontact.git#commit=e9affe508f4bbb71de0d933e2f160cdc082d0bd1'
+  'Cargo.toml' 'Cargo.lock' 'lib.rs' 'scale.rs' 'worker.rs' 'tests.rs' 'face-effects.toml'
+  'system-onnxruntime.patch'
+)
+sha256sums=('624c94b4b7ddb34b2636ba83a846c87af36ed0508a4ca7c005669281f9aa94b1'
+            '68538fb1da2371fec3349cc73fdde33891e7a85316851510531941a6d9c8369d'
+            'dfcd5cdf703fa2bd84f2828a5f9ed4cf37a9cde327885f40d325b7a4b4e04a02'
+            '46a6a257e69b70ddd2d21fab90789e79f3a63efc0ef6a7735ee358a00f1ccb87'
+            '11e01ffbf9195b89c15560a8da32d36300d0472c1015a143a78480f8a4282d66'
+            '606cd95a47c4e4320db2d2246f6677845f84fe932878e2f945add88941703c6e'
+            '5ed17dccc3709982a107655e959a8577b8f32fa7c3dbed07ae31051ae8c04b81'
+            '5a4405af6ad2a4d3cba17354d7b8aa623a39f6db8501261abf471140e91a206e'
+            'f42d36d22e157ff2d3aec0c01b8e62eafd961b912663c185f2699d0c78d1c1dc'
+            '199ec9e7032689b51b4b45cbe4757e4f19ae128197e056ddbea8cab34fdc81da')
+
+prepare() {
+  # icontact would download a prebuilt ONNX Runtime and link it in.
+  patch -d icontact -Np1 -i "$srcdir/system-onnxruntime.patch"
+  mkdir -p module
+  cp Cargo.toml Cargo.lock lib.rs scale.rs worker.rs tests.rs module/
+  cd module
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd module
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd module
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo test --frozen --release
+}
+
+package() {
+  install -Dm755 -t "$pkgdir/usr/lib/omarchy-broadcast/modules" \
+    module/target/release/libobc_module_face_effects.so
+  install -Dm644 -t "$pkgdir/usr/lib/omarchy-broadcast/modules.d" face-effects.toml
+  local licences="$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 omarchy-broadcast/LICENSE-MIT "$licences/omarchy-broadcast-MIT"
+  install -Dm644 icontact/LICENSE-MIT "$licences/icontact-MIT"
+  install -Dm644 icontact/LICENSE-APACHE "$licences/Apache-2.0"
+  install -Dm644 icontact/crates/ec-vision/models/NOTICE.md "$licences/models-NOTICE.md"
+}

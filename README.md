@@ -3,7 +3,7 @@
 [日本語](README.ja.md)
 
 Makes the built-in camera of the **Dell XPS 14 9440** work well on Omarchy: 1080p60 through
-Intel's own image processing, and background blur in every app.
+Intel's own image processing, with background blur, eye contact and auto-framing in every app.
 
 Linux can already show this camera through libcamera's software image processing, but the picture is
 much worse than on Windows. This repository packages Intel's IPU6 image processor, driver and
@@ -49,11 +49,22 @@ To update, run `git pull` and `./install.sh` again. To remove everything, run `.
 omarchy-broadcast effect blur --strength 0.7
 omarchy-broadcast effect replace --image ~/Pictures/office.jpg
 omarchy-broadcast effect none
+omarchy-broadcast settings set effect.eye_contact.enabled on
+omarchy-broadcast settings set effect.eye_contact.strength 80
+omarchy-broadcast settings set effect.auto_frame.enabled on
+omarchy-broadcast settings set effect.auto_frame.framing wide   # or medium, tight
 omarchy-broadcast status
 ```
 
-The sensor runs only while an app uses the camera. Blur runs on the CPU and takes roughly one to
-two cores while the camera is on, so the battery drains faster.
+The sensor runs only while an app uses the camera. The effects run on the CPU, without an NVIDIA
+card or account. Blur takes about two cores while the camera is on, and all three effects a little
+more, so the battery drains faster. On the tested computer all three together ran at about 59 fps.
+
+**Eye contact** corrects the usual case, looking at the screen a little below the camera. It leaves
+your eyes alone when you look well away to the side. If they look unnatural, lower the strength. It
+builds on [icontact](https://github.com/berkayozdemr/icontact), a young project that few people
+have tried, so glasses and dim rooms may not work well. **Auto-framing** zooms in on your face, up
+to 1.5 times, and follows it slowly. Both are off until you turn them on.
 
 ## What gets installed
 
@@ -62,6 +73,7 @@ two cores while the camera is on, so the battery drains faster.
 | `intel-ipu6-camera-ov02c10` | Intel's image processor driver (DKMS), camera HAL, GStreamer source and tuning for OV02C10, plus udev and module settings |
 | `omarchy-broadcast-git` | The virtual camera daemon, with a patch that reads the IPU6 camera directly |
 | `omarchy-broadcast-onnx-git` | Its background cut-out module |
+| `omarchy-broadcast-face-effects` | Eye contact and auto-framing, written here on top of icontact. It does not need the IPU6 packages, only omarchy-broadcast with its video in system memory |
 | `omarchy-onnx-model-mediapipe-landscape` | The model that finds the person in the picture |
 
 In your home directory the script adds `omarchy-broadcast/config.toml` (only if you have none), a
@@ -110,6 +122,9 @@ the licence of the code they change: Apache-2.0 for the HAL, LGPL-2.1 for `icame
 MIT OR Apache-2.0 for omarchy-broadcast. `psys.mk` is GPL-2.0-only. The recipe
 `packages/omarchy-broadcast-ipu6/PKGBUILD` is a modified copy of the upstream one
 ([notice](LICENSES/omarchy-broadcast-MIT)).
+
+The face effects package links icontact (MIT OR Apache-2.0) and contains two Google MediaPipe models
+(Apache-2.0); it installs their notices.
 
 This repository contains no Intel, Dell or NVIDIA binaries. The recipes download Intel's libraries
 from [Intel's repository](https://github.com/intel/ipu6-camera-bins), under Intel's own licence. Do

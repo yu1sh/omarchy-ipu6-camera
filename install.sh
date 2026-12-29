@@ -37,7 +37,8 @@ fi
 echo "== 4/5 Install"
 sudo pacman -U --needed dist/intel-ipu6-camera-ov02c10-*.pkg.tar.zst \
   dist/omarchy-broadcast-git-*.pkg.tar.zst dist/omarchy-broadcast-onnx-git-*.pkg.tar.zst \
-  dist/omarchy-onnx-model-mediapipe-landscape-*.pkg.tar.zst
+  dist/omarchy-onnx-model-mediapipe-landscape-*.pkg.tar.zst \
+  dist/omarchy-broadcast-face-effects-*.pkg.tar.zst
 conf=${XDG_CONFIG_HOME:-$HOME/.config}
 if [ -e "$conf/omarchy-broadcast/config.toml" ]; then
   cmp -s config/config.toml "$conf/omarchy-broadcast/config.toml" ||

@@ -3,7 +3,7 @@
 [English](README.md)
 
 **Dell XPS 14 9440** の内蔵カメラを、Omarchy で快適に使えるようにします。Intel 純正の画像処理を通した
-1080p・60fps の映像に、背景ぼかしをかけて、どのアプリでも使えます。
+1080p・60fps の映像に、背景ぼかし、視線補正、自動フレーミングをかけて、どのアプリでも使えます。
 
 Linux でも libcamera のソフトウェア処理で映像は出ますが、画質は Windows に大きく劣ります。このリポジトリは、
 Intel IPU6 の画像処理ドライバー、処理ライブラリー、調整データをパッケージにして、
@@ -48,11 +48,21 @@ Chrome と Chromium は、PipeWire を通してカメラを見つけます。`~/
 omarchy-broadcast effect blur --strength 0.7
 omarchy-broadcast effect replace --image ~/Pictures/office.jpg
 omarchy-broadcast effect none
+omarchy-broadcast settings set effect.eye_contact.enabled on
+omarchy-broadcast settings set effect.eye_contact.strength 80
+omarchy-broadcast settings set effect.auto_frame.enabled on
+omarchy-broadcast settings set effect.auto_frame.framing wide   # medium、tight も選べます
 omarchy-broadcast status
 ```
 
-センサーは、アプリがカメラを使っている間だけ動きます。ぼかしは CPU で処理し、使用中は1〜2コアほどを使うため、
-電池の減りが早くなります。
+センサーは、アプリがカメラを使っている間だけ動きます。効果はすべて CPU で処理するため、NVIDIA の GPU や登録は
+要りません。使用中は、ぼかしで約2コア、3つ同時ではもう少し多く使い、電池の減りが早くなります。確認した機種では、
+3つ同時で約59fps でした。
+
+**視線補正**は、カメラの少し下の画面を見ている視線を、カメラ目線に直します。大きく横を見たときは、そのままにします。
+目が不自然に見えるときは、強さを下げてください。土台の [icontact](https://github.com/berkayozdemr/icontact) は新しく、
+試した人が少ないため、メガネや暗い部屋ではうまく働かないことがあります。**自動フレーミング**は、顔を中心に最大1.5倍まで
+拡大し、ゆっくり追います。どちらも、最初はオフです。
 
 ## 導入されるもの
 
@@ -61,6 +71,7 @@ omarchy-broadcast status
 | `intel-ipu6-camera-ov02c10` | Intel の画像処理ドライバー（DKMS）、処理ライブラリー、GStreamer の入力部品、OV02C10 の調整データ、udev とモジュールの設定 |
 | `omarchy-broadcast-git` | 仮想カメラの本体。IPU6 カメラを直接読む変更を加えています |
 | `omarchy-broadcast-onnx-git` | 背景を切り抜く部品 |
+| `omarchy-broadcast-face-effects` | 視線補正と自動フレーミング。icontact を土台に、ここで書いたものです。IPU6 用のパッケージは不要で、映像をシステムメモリーで扱う omarchy-broadcast があれば動きます |
 | `omarchy-onnx-model-mediapipe-landscape` | 映像から人物を見つけるモデル |
 
 ホームフォルダーでは、`~/.config` の下に `omarchy-broadcast/config.toml`（まだないときだけ）、WirePlumber の規則、
@@ -103,6 +114,9 @@ cat /sys/class/video4linux/video60/name              # Omarchy Broadcast と出�
 （処理ライブラリーは Apache-2.0、`icamerasrc` は LGPL-2.1、omarchy-broadcast は MIT または Apache-2.0）。`psys.mk` は
 GPL-2.0-only です。`packages/omarchy-broadcast-ipu6/PKGBUILD` は、公式のレシピを変更したものです
 （[著作権表示](LICENSES/omarchy-broadcast-MIT)）。
+
+`omarchy-broadcast-face-effects` は icontact（MIT または Apache-2.0）と、Google MediaPipe のモデル2つ（Apache-2.0）を
+含みます。それぞれの著作権表示も導入します。
 
 Intel、Dell、NVIDIA のバイナリーは含みません。Intel のライブラリーは、ビルド時に
 [Intel のリポジトリ](https://github.com/intel/ipu6-camera-bins)から、Intel のライセンスのもとで取得します。

@@ -1,0 +1,30 @@
+abi = 1
+abi_minor = 6
+id = "io.github.yu1sh.face-effects"
+name = "Face effects"
+version = "0.1.0"
+licence = "MIT (module); MIT OR Apache-2.0 (icontact); Apache-2.0 (MediaPipe models)"
+kind = "video-stage"
+library = "/usr/lib/omarchy-broadcast/modules/libobc_module_face_effects.so"
+description = "Eye contact and automatic framing on the CPU, with open models"
+
+[requires]
+hardware = ["any"]
+
+[[stage]]
+id = "eye-contact"
+slot = "pre-matte"
+rank = 100
+device = "cpu"
+position = 10
+frames = ["host"]
+formats = ["nv12"]
+
+[[stage]]
+id = "auto-frame"
+slot = "pre-matte"
+rank = 100
+device = "cpu"
+position = 20
+frames = ["host"]
+formats = ["nv12"]

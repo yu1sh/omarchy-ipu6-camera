@@ -1,0 +1,23 @@
+[package]
+name = "obc-module-face-effects"
+description = "Eye contact and automatic framing for omarchy-broadcast, on the CPU"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.92"
+publish = false
+
+[workspace]
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+# The PKGBUILD puts both sources beside this directory.
+[dependencies]
+obc-module-sdk = { path = "../omarchy-broadcast/crates/obc-module-sdk" }
+ec-core = { path = "../icontact/crates/ec-core" }
+ec-vision = { path = "../icontact/crates/ec-vision" }
+
+[profile.release]
+lto = "thin"
