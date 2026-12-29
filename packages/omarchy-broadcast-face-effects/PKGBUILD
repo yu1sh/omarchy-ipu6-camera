@@ -5,8 +5,7 @@ pkgdesc='Eye contact and automatic framing for omarchy-broadcast, on the CPU'
 arch=('x86_64')
 url='https://github.com/yu1sh/omarchy-ipu6-camera'
 license=('MIT' 'Apache-2.0')
-depends=('omarchy-broadcast-module-abi>=1.6' 'omarchy-broadcast-module-abi<2' 'glibc' 'libgcc' 'onnxruntime>=1.29')
-makedepends=('cargo' 'git')
+makedepends=('cargo' 'git' 'onnxruntime>=1.29')
 options=('!lto')
 source=(
   'omarchy-broadcast::git+https://github.com/rsd/omarchy-broadcast.git#commit=c7db6970fdb5303a49b7a776ee4901f90f38afbf'
@@ -48,6 +47,8 @@ check() {
 }
 
 package() {
+  # Not at the top: makepkg would want the module ABI, which build.sh builds later.
+  depends=('omarchy-broadcast-module-abi>=1.6' 'omarchy-broadcast-module-abi<2' 'glibc' 'libgcc' 'onnxruntime>=1.29')
   install -Dm755 -t "$pkgdir/usr/lib/omarchy-broadcast/modules" \
     module/target/release/libobc_module_face_effects.so
   install -Dm644 -t "$pkgdir/usr/lib/omarchy-broadcast/modules.d" face-effects.toml
