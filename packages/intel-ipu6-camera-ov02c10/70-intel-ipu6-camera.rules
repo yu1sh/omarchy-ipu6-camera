@@ -1,0 +1,6 @@
+# The image processor is used by the logged-in user and by the video group.
+SUBSYSTEM=="intel-ipu6-psys", GROUP="video", MODE="0660", TAG+="uaccess"
+
+# This USB bridge carries the sensor's exposure writes. It sleeps after 10 ms and takes
+# over 100 ms to wake, which drops several camera frames each time, so keep it awake.
+ACTION=="add|bind", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", DRIVER=="ljca", RUN+="/bin/sh -c 'echo on > /sys$devpath/../power/control'"

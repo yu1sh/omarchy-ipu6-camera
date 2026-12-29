@@ -1,0 +1,37 @@
+diff --git i/src/gstcamerasrc.cpp w/src/gstcamerasrc.cpp
+index 61683e5..ec42751 100644
+--- i/src/gstcamerasrc.cpp
++++ w/src/gstcamerasrc.cpp
+@@ -389,6 +389,11 @@ gst_camerasrc_device_id_get_type(void)
+   PERF_CAMERA_ATRACE();
+   static GType device_type = 0;
+ 
++  /* The HAL frees its strings when the camera closes, while GLib keeps
++   * using this table: fill it once, with copies. */
++  if (device_type)
++    return device_type;
++
+   int count = get_number_of_cameras();
+   static GEnumValue *method_types = new GEnumValue[count+1];
+   camera_info_t cam_info;
+@@ -402,8 +407,8 @@ gst_camerasrc_device_id_get_type(void)
+       }
+ 
+       method_types[id].value = id;
+-      method_types[id].value_name = cam_info.description;
+-      method_types[id].value_nick = cam_info.name;
++      method_types[id].value_name = g_strdup(cam_info.description);
++      method_types[id].value_nick = g_strdup(cam_info.name);
+   }
+ 
+   /* the last element of array should be set NULL*/
+@@ -411,8 +416,7 @@ gst_camerasrc_device_id_get_type(void)
+   method_types[id].value_name = NULL;
+   method_types[id].value_nick = NULL;
+ 
+-  if (!device_type)
+-    device_type = g_enum_register_static("GstCamerasrcDeviceName", method_types);
++  device_type = g_enum_register_static("GstCamerasrcDeviceName", method_types);
+ 
+   return device_type;
+ }

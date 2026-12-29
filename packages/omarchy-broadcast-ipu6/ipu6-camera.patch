@@ -1,0 +1,113 @@
+diff --git i/crates/obc-pipeline/src/discovery.rs w/crates/obc-pipeline/src/discovery.rs
+index 33ca57b..9c6cb92 100644
+--- i/crates/obc-pipeline/src/discovery.rs
++++ w/crates/obc-pipeline/src/discovery.rs
+@@ -33,13 +33,20 @@ use std::os::unix::fs::OpenOptionsExt;
+ use std::path::{Path, PathBuf};
+ 
+ use gst::prelude::*;
+-use obc_core::{ModeRequest, UsbId};
++use obc_core::{ModeRequest, PixelFormat, UsbId};
+ use serde::Serialize;
+ 
+ use crate::capability::{Capabilities, format_from_fourcc, format_from_gst};
+ use crate::device::{DeviceInfo, DiscoverySource};
+ 
+ const SYSFS_V4L: &str = "/sys/class/video4linux";
++/// The processing device of an Intel IPU6 camera, below `/dev`.
++const IPU6_NODE: &str = "ipu-psys0";
++
++/// Whether `camera` is the Intel IPU6 camera, which `icamerasrc` reads.
++pub(crate) fn is_ipu6_camera(camera: &Path) -> bool {
++    camera.file_name().is_some_and(|n| n == IPU6_NODE)
++}
+ 
+ /// Which route lists camera candidates.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+@@ -343,9 +350,37 @@ impl<Q: V4l2Queries> Discovery<Q> {
+         names
+             .into_iter()
+             .filter_map(|n| self.probe(&self.dev.join(n), want))
++            .chain(self.ipu6_camera())
+             .collect()
+     }
+ 
++    /// The Intel IPU6 camera, when its processing device exists. Its V4L2
++    /// nodes only deliver raw Bayer frames, so it is read through
++    /// `icamerasrc` and its modes are the ones the camera HAL is configured for.
++    fn ipu6_camera(&self) -> Option<DeviceInfo> {
++        let path = self.dev.join(IPU6_NODE);
++        if !path.exists() {
++            return None;
++        }
++        let mut capabilities = Capabilities::default();
++        for (width, height) in [(1920, 1080), (1280, 720)] {
++            for fps in [60, 30] {
++                capabilities.push_mode(PixelFormat::Nv12, width, height, fps, 1);
++            }
++        }
++        Some(DeviceInfo {
++            path,
++            card: "Intel Camera".into(),
++            driver: Some("intel-ipu6-psys".into()),
++            usb: None,
++            caps: None,
++            capture: true,
++            loopback: false,
++            source: DiscoverySource::Sysfs,
++            capabilities: Some(capabilities),
++        })
++    }
++
+     /// [`probe_node`] against this tree and these queries.
+     pub(crate) fn probe(&self, path: &Path, want: Option<&ModeRequest>) -> Option<DeviceInfo> {
+         let node = path.file_name()?.to_str()?;
+@@ -1708,6 +1743,26 @@ mod tests {
+             assert!(d.nodes.queried.borrow().is_empty());
+         }
+ 
++        /// The IPU6 camera is listed when its processing device exists, and it
++        /// can be selected by name and by path.
++        #[test]
++        fn ipu6_camera_is_listed_with_its_modes() {
++            let (sysfs, d) = machine(&[], &[(10, "Omarchy Broadcast")]);
++            assert_eq!(d.scan(None).len(), 1);
++            let node = sysfs.dev().join(IPU6_NODE);
++            fs::write(&node, "").unwrap();
++
++            let devs = d.scan(None);
++            for s in [sel("Intel Camera"), CameraSelector::Path(node.clone())] {
++                let got = select_camera(&devs, Some(&s), &req("1920x1080@60")).unwrap();
++                assert_eq!(got.device.path, node);
++                assert_eq!(got.choice.mode, mode("NV12:1920x1080@60"));
++                assert!(got.choice.exact);
++            }
++            assert!(is_ipu6_camera(&node) && !is_ipu6_camera(Path::new("/dev/video0")));
++            assert!(d.nodes.opened.borrow().is_empty());
++        }
++
+         /// A camera whose only format is discrete YUYV (no MJPEG, no NV12):
+         /// discovered like any other, it keeps the requested size and drops
+         /// the rate, and always takes the CPU-convert ingest path.
+diff --git i/crates/obc-pipeline/src/pipeline.rs w/crates/obc-pipeline/src/pipeline.rs
+index bf21196..e72c832 100644
+--- i/crates/obc-pipeline/src/pipeline.rs
++++ w/crates/obc-pipeline/src/pipeline.rs
+@@ -392,9 +392,14 @@ pub(crate) fn camera_head(
+     range: ColourRange,
+     usb: Option<UsbId>,
+ ) -> Result<CameraHead, PipelineError> {
+-    let src = make("v4l2src", names::CAMERA)?;
+-    src.set_property("device", camera.to_string_lossy().as_ref());
+-    set_enum(&src, "io-mode", io_mode)?;
++    let src = if crate::discovery::is_ipu6_camera(camera) {
++        make("icamerasrc", names::CAMERA)?
++    } else {
++        let src = make("v4l2src", names::CAMERA)?;
++        src.set_property("device", camera.to_string_lossy().as_ref());
++        set_enum(&src, "io-mode", io_mode)?;
++        src
++    };
+     camera_chain(
+         src,
+         &camera.display().to_string(),

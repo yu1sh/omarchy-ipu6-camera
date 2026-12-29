@@ -1,0 +1,23 @@
+# Installs the model where the packages of https://github.com/rsd/omarchy-onnx-models do.
+pkgname=omarchy-onnx-model-mediapipe-landscape
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='MediaPipe Selfie Segmentation (landscape) person-segmentation model, as an ONNX file'
+arch=('any')
+url='https://github.com/rsd/omarchy-onnx-models'
+license=('Apache-2.0')
+options=('!strip' '!debug')
+_file=selfie_segmentation_landscape.onnx
+_tree="https://raw.githubusercontent.com/rsd/omarchy-onnx-models/v$pkgver/licenses/mediapipe-landscape"
+source=("$pkgver-$_file::$url/releases/download/v$pkgver/$_file"
+        "$pkgver-LICENSE::$_tree/LICENSE"
+        "$pkgver-NOTICE::$_tree/NOTICE")
+sha256sums=('fa02222275c455638fa1190493b659d25ad31e86f1b6459f17bd501f02cbe43d'
+            '62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a'
+            '5d8b13c7a4fbdaa33a29a853d174f2bdd4e7e9a393773c2885b61d31e97fe991')
+
+package() {
+  install -Dm644 "$pkgver-$_file" "$pkgdir/usr/share/omarchy-onnx-models/$_file"
+  install -Dm644 "$pkgver-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$pkgver-NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

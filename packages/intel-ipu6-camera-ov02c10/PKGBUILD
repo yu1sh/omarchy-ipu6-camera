@@ -1,0 +1,117 @@
+# Intel IPU6 camera stack for the OV02C10 in the Dell XPS 14 9440.
+pkgname=intel-ipu6-camera-ov02c10
+pkgver=1.0.0
+pkgrel=5
+pkgdesc='Intel IPU6 processing driver, camera HAL and GStreamer source for OV02C10 (Meteor Lake)'
+arch=('x86_64')
+url='https://github.com/intel/ipu6-camera-hal'
+license=('GPL-2.0-only' 'Apache-2.0' 'LGPL-2.1-or-later' 'LicenseRef-Intel-IPU6-Binaries')
+depends=('dkms' 'expat' 'gcc-libs' 'glib2' 'glibc' 'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-base'
+         'gst-plugins-good' 'libdrm' 'V4L2LOOPBACK-MODULE')
+makedepends=('autoconf' 'automake' 'cmake' 'libtool' 'pkgconf')
+optdepends=('linux-omarchy-headers: build the driver for the linux-omarchy kernel')
+provides=('ipu6-camera-hal' 'icamerasrc')
+conflicts=('ipu6-camera-hal' 'icamerasrc' 'icamerasrc-git' 'intel-ipu6-camera-bin' 'intel-ipu6-dkms-git')
+options=('!debug' '!lto' '!strip')
+_drv=e52f5e8f1da6aac7063358ec85514d603e51e44e
+_hal=7ccab62d133e053c8628f3591b636a761f06c956
+_bin=30e87664829782811a765b0ca9eea3a878a7ff29
+_src=7517af78f49a18dde6de86042055aa14ebe6d184
+source=("https://github.com/intel/ipu6-drivers/archive/$_drv.tar.gz"
+        "https://github.com/intel/ipu6-camera-hal/archive/$_hal.tar.gz"
+        "https://github.com/intel/ipu6-camera-bins/archive/$_bin.tar.gz"
+        "https://github.com/intel/icamerasrc/archive/$_src.tar.gz"
+        'dkms.conf' 'psys.mk' '70-intel-ipu6-camera.rules' 'modprobe.conf' 'modules-load.conf'
+        'icamerasrc-device-name-lifetime.patch' 'hal-failed-open.patch')
+sha256sums=('510c303b712a9808af79d2ec6cc21d60861ed9a5fa34fa021fa3c2285ed3db9f'
+            'e16b937b01652ebcb09c1c1801e43e6e7a6c336c16b0332a57d4bc4a518503d7'
+            'c3364424576064912e3d40fd34c25c32a95f634be24b1b0011b2551c042170d5'
+            'e5a985865374bf6b9ae0fdb51c42295b3834ca6f9da5a764c4690e5daadb28b3'
+            '253179e0282e5ae2aa94073e186e46459d8f34feb55b0338227c0122ef513b7a'
+            '036f93149c28592ab490399db78ebfa57dcc7e9d12569e247d5641875b352036'
+            '95a6c37fc49a031e95ca3590bdb0f3046e4dfbdc9e7b4c2dd22b6ca57a7f33ce'
+            '22c84d7f5eeea6a427aa70e41929ec7468756d61d631e390ef9a3a46d37b0253'
+            'bb87430ef8c13d597c0ffb202d001b59bb865a2637fbf2c612e977a379b06270'
+            '47df44dd61628496df4967b9a06cab8be63a10f0ddc2141eab54137db42245f6'
+            '9023b9601b52dca4418b921f9654a606a539b7273f4ed597561e6838109a0fb8')
+_plat=ipu6epmtl
+
+prepare() {
+  cd "$srcdir/ipu6-drivers-$_drv"
+  patch -Np1 -i patches/0001-v6.10-IPU6-headers-used-by-PSYS.patch
+
+  patch -d "$srcdir/icamerasrc-$_src" -Np1 -i "$srcdir/icamerasrc-device-name-lifetime.patch"
+  patch -d "$srcdir/ipu6-camera-hal-$_hal" -Np1 -i "$srcdir/hal-failed-open.patch"
+
+  # New compilers add warnings that the project turns into errors.
+  sed -i -E 's/-Werror( |"|$|\))/\1/g' "$srcdir/ipu6-camera-hal-$_hal/CMakeLists.txt"
+
+  # Keep only the tuning that was chosen for this camera module.
+  cd "$srcdir/ipu6-camera-hal-$_hal/config/linux/$_plat"
+  sed -i -E 's|(<supportedTuningConfig value=)"[^"]*"|\1"NORMAL,VIDEO,OV02C10_CIFME14_ADL,STILL_CAPTURE,VIDEO,OV02C10_CIFME14_ADL"|; s|graph_settings_OV02C10_[0-9A-Z]+_ADL|graph_settings_OV02C10_CIFME14_ADL|' sensors/ov02c10-uf.xml
+  # The sensor is mounted upside down (camera_sensor_rotation is 180).
+  sed -i -E '/<MediaCtlConfig /a\            <control name="ov02c10 $I2CBUS" ctrlId="V4L2_CID_VFLIP" value="1" ctrlName="set vflip"/>\n            <control name="ov02c10 $I2CBUS" ctrlId="V4L2_CID_HFLIP" value="1" ctrlName="set hflip"/>' sensors/ov02c10-uf.xml
+  perl -0pi -e 's|<availableSensors value="[^"]*"/>|<availableSensors value="ov02c10-uf-4"/>|' libcamhal_profile.xml
+}
+
+build() {
+  # A staging root lets the HAL and the plugin find libraries that are not installed yet.
+  local stage=$srcdir/stage bins=$srcdir/ipu6-camera-bins-$_bin
+  rm -rf "$stage"; mkdir -p "$stage/usr"
+  cp -a "$bins/include" "$bins/lib" "$stage/usr/"
+  local f
+  for f in "$stage"/usr/lib/lib*.so.*; do ln -sf "${f##*/}" "${f%.so.*}.so"; done
+  sed -i "s|^prefix=.*|prefix=$stage/usr|" "$stage"/usr/lib/pkgconfig/*.pc
+  export PKG_CONFIG_PATH=$stage/usr/lib/pkgconfig
+
+  cmake -B "$srcdir/build-hal" -S "$srcdir/ipu6-camera-hal-$_hal" \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_CAMHAL_ADAPTOR=ON -DBUILD_CAMHAL_PLUGIN=ON -DIPU_VERSIONS=$_plat -DUSE_PG_LITE_PIPE=ON \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DCMAKE_C_FLAGS="$CFLAGS" -DCMAKE_CXX_FLAGS="$CXXFLAGS"
+  cmake --build "$srcdir/build-hal" -j8
+  DESTDIR="$stage" cmake --install "$srcdir/build-hal"
+  sed -i "s|^prefix=.*|prefix=$stage/usr|" "$stage/usr/lib/pkgconfig/libcamhal.pc"
+
+  cd "$srcdir/icamerasrc-$_src"
+  local inc=$stage/usr/include/libcamhal
+  export CHROME_SLIM_CAMHAL=ON
+  CPPFLAGS="$CPPFLAGS -I$inc -I$inc/api -I$inc/utils" LDFLAGS="$LDFLAGS -L$stage/usr/lib" \
+    ./autogen.sh --prefix=/usr --enable-gstdrmformat=yes
+  make -j8
+}
+
+package() {
+  local stage=$srcdir/stage lib=$pkgdir/usr/lib etc=$pkgdir/etc/camera/$_plat
+  local cfg=$srcdir/ipu6-camera-hal-$_hal/config/linux/$_plat
+  local t=$srcdir/tmp-plugin
+
+  # Runtime libraries of this platform only.
+  install -d "$lib/libcamhal/plugins"
+  cp -a "$stage"/usr/lib/lib*-$_plat.so.* "$stage"/usr/lib/libcamhal.so.* "$lib/"
+  install -m755 "$stage/usr/lib/libcamhal/plugins/$_plat.so" "$lib/libcamhal/plugins/"
+  rm -rf "$t"; make -C "$srcdir/icamerasrc-$_src" DESTDIR="$t" install
+  cp -a "$t"/usr/lib/libgsticamerainterface-1.0.so.* "$lib/"
+  install -Dm755 "$t/usr/lib/gstreamer-1.0/libgsticamerasrc.so" "$lib/gstreamer-1.0/libgsticamerasrc.so"
+
+  install -d "$etc/sensors" "$etc/gcss"
+  install -m644 "$cfg"/{libcamhal_profile,psys_policy_profiles,tunning_profiles}.xml "$cfg/OV02C10_CIFME14_ADL.aiqb" "$etc/"
+  install -m644 "$cfg/sensors/ov02c10-uf.xml" "$etc/sensors/"
+  install -m644 "$cfg"/gcss/{graph_descriptor,graph_settings_OV02C10_CIFME14_ADL}.xml "$etc/gcss/"
+
+  # Only the processing driver (psys); every other module comes from the kernel.
+  local d=$pkgdir/usr/src/intel-ipu6-psys-$pkgver s=$srcdir/ipu6-drivers-$_drv
+  install -d "$d"
+  cp -r "$s/drivers/media/pci/intel/ipu6/psys" "$d/psys"
+  cp "$s"/drivers/media/pci/intel/ipu6/*.h "$s"/drivers/media/pci/intel/*.h "$d/"
+  cp -r "$s/include" "$d/include"
+  install -m644 "$srcdir/psys.mk" "$d/psys/Makefile"
+  install -m644 "$srcdir/dkms.conf" "$d/dkms.conf"
+  sed -i "s/@VERSION@/$pkgver/" "$d/dkms.conf"
+  chmod -R u=rwX,go=rX "$d"
+
+  install -Dm644 "$srcdir/70-intel-ipu6-camera.rules" "$lib/udev/rules.d/70-intel-ipu6-camera.rules"
+  install -Dm644 "$srcdir/modprobe.conf" "$lib/modprobe.d/intel-ipu6-camera.conf"
+  install -Dm644 "$srcdir/modules-load.conf" "$lib/modules-load.d/intel-ipu6-camera.conf"
+  install -Dm644 "$srcdir/ipu6-camera-bins-$_bin/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.ipu6-camera-bins"
+}

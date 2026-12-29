@@ -1,0 +1,12 @@
+version = 1
+
+[camera]
+preference = ["Intel Camera"]
+mode = "1920x1080@60"
+
+[output]
+mode = "1920x1080@60"
+
+
+[module."br.com.dias.onnx-cutout"]
+threads = 2

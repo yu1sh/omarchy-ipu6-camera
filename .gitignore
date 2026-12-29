@@ -1,0 +1,8 @@
+dist/
+packages/*/*.tar.*
+packages/*/*.onnx
+packages/*/*-LICENSE
+packages/*/*-NOTICE
+packages/*/src/
+packages/*/pkg/
+packages/*/omarchy-broadcast/

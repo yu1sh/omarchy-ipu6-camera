@@ -1,0 +1,48 @@
+diff -ru a/src/hal/CameraHal.cpp b/src/hal/CameraHal.cpp
+--- a/src/hal/CameraHal.cpp	2026-12-29 16:37:45.250672372 +0900
++++ b/src/hal/CameraHal.cpp	2026-12-29 16:37:45.264218455 +0900
+@@ -164,7 +164,11 @@
+ 
+         if (PlatformData::isResetLinkRoute(cameraId)) {
+             int ret = mc->resetAllLinks();
+-            CheckAndLogError(ret != OK, DEV_BUSY, "resetAllLinks failed");
++            if (ret != OK) {
++                LOGE("resetAllLinks failed");
++                discardDevice(cameraId);
++                return DEV_BUSY;
++            }
+         }
+         // VIRTUAL_CHANNEL_S
+         if (info.vc.total_num) {
+@@ -174,7 +178,18 @@
+         // VIRTUAL_CHANNEL_E
+     }
+ 
+-    return mCameraDevices[cameraId]->init();
++    int ret = mCameraDevices[cameraId]->init();
++    if (ret != OK) discardDevice(cameraId);
++    return ret;
++}
++
++// Callers do not close a camera that failed to open, and every later open
++// would find it "already opened".
++void CameraHal::discardDevice(int cameraId) {
++    delete mCameraDevices[cameraId];
++    mCameraDevices[cameraId] = nullptr;
++    mCameraOpenNum--;
++    mCameraShm.CameraDeviceClose(cameraId);
+ }
+ 
+ void CameraHal::deviceClose(int cameraId) {
+diff -ru a/src/hal/CameraHal.h b/src/hal/CameraHal.h
+--- a/src/hal/CameraHal.h	2026-12-29 16:37:45.264318020 +0900
++++ b/src/hal/CameraHal.h	2026-12-29 16:37:45.272246926 +0900
+@@ -67,6 +67,8 @@
+     virtual int getParameters(int cameraId, Parameters& param, int64_t sequence);
+ 
+  private:
++    void discardDevice(int cameraId);
++
+     DISALLOW_COPY_AND_ASSIGN(CameraHal);
+ 
+     CameraDevice* mCameraDevices[MAX_CAMERA_NUMBER];

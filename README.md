@@ -1,0 +1,118 @@
+# Omarchy IPU6 Camera
+
+[日本語](README.ja.md)
+
+Makes the built-in camera of the **Dell XPS 14 9440** work well on Omarchy: 1080p60 through
+Intel's own image processing, and background blur in every app.
+
+Linux can already show this camera through libcamera's software image processing, but the picture is
+much worse than on Windows. This repository packages Intel's IPU6 image processor, driver and
+tuning, and joins them to [omarchy-broadcast](https://github.com/rsd/omarchy-broadcast), which
+offers the result to apps as one virtual camera named **Omarchy Broadcast**.
+
+To switch the effects from the top bar, add
+[omarchy-camera-effects](https://github.com/yu1sh/omarchy-camera-effects).
+
+## Supported hardware
+
+| | |
+| --- | --- |
+| Tested | Dell XPS 14 9440 (Meteor Lake IPU6 `8086:7d19`, sensor OV02C10 / `OVTI02C1`) |
+| Tested with | Omarchy 4.6.3, `linux-omarchy` 7.3.11 |
+| Other computers | Not supported. Those with the same processor and sensor may work with `./install.sh --force`, but the colours depend on the camera module, and the picture is always rotated by 180° because that is how the XPS sensor is mounted. |
+
+## Install
+
+```sh
+git clone https://github.com/yu1sh/omarchy-ipu6-camera
+cd omarchy-ipu6-camera
+./install.sh
+```
+
+The script checks the hardware, builds the packages on your computer (several minutes; it compiles
+Rust and C++ code), and asks for your password to install them. Close your browser first. Then
+restart the computer and choose **Omarchy Broadcast** as the camera in your apps.
+
+Chrome and Chromium find the camera through PipeWire. Add `WebRtcPipeWireCamera` to the
+`--enable-features=` list in `~/.config/chrome-flags.conf` or `~/.config/chromium-flags.conf`, or
+add this line if there is no such list, then restart the browser:
+
+```
+--enable-features=WebRtcPipeWireCamera
+```
+
+To update, run `git pull` and `./install.sh` again. To remove everything, run `./uninstall.sh`.
+
+## Use
+
+```sh
+omarchy-broadcast effect blur --strength 0.7
+omarchy-broadcast effect replace --image ~/Pictures/office.jpg
+omarchy-broadcast effect none
+omarchy-broadcast status
+```
+
+The sensor runs only while an app uses the camera. Blur runs on the CPU and takes roughly one to
+two cores while the camera is on, so the battery drains faster.
+
+## What gets installed
+
+| Package | Contents |
+| --- | --- |
+| `intel-ipu6-camera-ov02c10` | Intel's image processor driver (DKMS), camera HAL, GStreamer source and tuning for OV02C10, plus udev and module settings |
+| `omarchy-broadcast-git` | The virtual camera daemon, with a patch that reads the IPU6 camera directly |
+| `omarchy-broadcast-onnx-git` | Its background cut-out module |
+| `omarchy-onnx-model-mediapipe-landscape` | The model that finds the person in the picture |
+
+In your home directory the script adds `omarchy-broadcast/config.toml` (only if you have none), a
+WirePlumber rule and a systemd drop-in, all under `~/.config`.
+
+## Problems this repository solves
+
+These took most of the work, and may help on other computers:
+
+- **Frame drops at 60 fps.** The sensor is controlled through a USB bridge (LJCA, `8086:0b63`) that
+  goes to sleep after 10 ms. Waking it takes over 100 ms, which stalls every exposure change. A
+  udev rule keeps it awake.
+- **The camera stays broken after two programs open it.** The HAL kept a camera that failed to open
+  marked as open, until the process ended. Fixed by `hal-failed-open.patch`.
+- **A crash after reopening the camera.** `icamerasrc` kept pointers to strings that the HAL had
+  already freed. Fixed by `icamerasrc-device-name-lifetime.patch`.
+- **Two cameras fighting for one sensor.** WirePlumber also offers the sensor through libcamera. A
+  rule hides that camera and the raw IPU6 nodes, so apps list only the working one.
+- **An upside-down picture.** The sensor reports a rotation of 180°. libcamera corrects it, the HAL
+  does not, so the sensor configuration now flips the picture.
+
+## Known limits
+
+- After suspend the camera controller can stop until a restart
+  ([intel/ipu6-drivers#464](https://github.com/intel/ipu6-drivers/issues/464)).
+- The driver does not build on Linux 7.4 yet
+  ([intel/ipu6-drivers#478](https://github.com/intel/ipu6-drivers/issues/478)).
+- Versions of the Intel sources and of omarchy-broadcast are pinned. Updates arrive only here.
+- While these packages are installed, other programs cannot use the camera through libcamera.
+
+## Troubleshooting
+
+```sh
+omarchy-broadcast status                             # the last error
+journalctl --user -u omarchy-broadcastd -b           # the daemon's log
+dkms status intel-ipu6-psys                          # must say "installed" for your kernel
+cat /sys/class/video4linux/video60/name              # must say "Omarchy Broadcast"
+```
+
+If an app lists no camera, check that it can use PipeWire cameras, and restart it.
+
+## Licences
+
+The scripts, settings and recipes written here are MIT ([LICENSE](LICENSE)). The patches are under
+the licence of the code they change: Apache-2.0 for the HAL, LGPL-2.1 for `icamerasrc`, and
+MIT OR Apache-2.0 for omarchy-broadcast. `psys.mk` is GPL-2.0-only. The recipe
+`packages/omarchy-broadcast-ipu6/PKGBUILD` is a modified copy of the upstream one
+([notice](LICENSES/omarchy-broadcast-MIT)).
+
+This repository contains no Intel, Dell or NVIDIA binaries. The recipes download Intel's libraries
+from [Intel's repository](https://github.com/intel/ipu6-camera-bins), under Intel's own licence. Do
+not redistribute the built package without reading that licence.
+
+This is an independent project, not affiliated with Intel, Dell or Omarchy.
