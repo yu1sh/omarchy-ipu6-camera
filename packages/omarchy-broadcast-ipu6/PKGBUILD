@@ -1,28 +1,17 @@
 # Modified copy of packaging/arch/PKGBUILD of https://github.com/rsd/omarchy-broadcast
 # (MIT OR Apache-2.0, see LICENSES/omarchy-broadcast-MIT). Changes: the source is the
-# pinned public commit, and ipu6-camera.patch adds the Intel IPU6 camera as an input.
+# pinned public commit, ipu6-camera.patch adds the Intel IPU6 camera as an input, and the
+# three NVIDIA Maxine module packages are left out.
 #
 # Maintainer: Raul Dias <raul@dias.com.br>
 #
-# Arch packages of omarchy-broadcast, built from the local git checkout that
-# holds this file (two directories up). Only committed content is built:
-# makepkg clones the repository, so uncommitted changes are not included.
-# makepkg rewrites pkgver= below on each build; that change need not be
-# committed. The committed pkgver= is the workspace version in Cargo.toml: a
-# version bump changes both files, and scripts/check-all.sh fails while they
-# differ. scripts/aur.sh makes the AUR copy of this file, which builds from
-# the public repository instead (docs/setup/daemon.md, "Publishing to the AUR").
+# Arch packages of omarchy-broadcast, built from the pinned public commit below.
+# makepkg rewrites pkgver= below on each build; that change need not be committed.
 #
-# One build makes five packages (a split package):
-#   omarchy-broadcast-git             the core: everything below that is not
-#                                     a module of one of the four others
-#   omarchy-broadcast-maxine-vfx-git  the NVIDIA Maxine video effects module
-#                                     (needs maxine-vfx-sdk-local)
-#   omarchy-broadcast-maxine-ar-git   the NVIDIA Maxine AR effects module, eye
-#                                     contact (needs maxine-ar-sdk-local)
-#   omarchy-broadcast-maxine-afx-git  the NVIDIA Maxine audio effects module of
-#                                     the microphone (needs maxine-afx-sdk-local)
-#   omarchy-broadcast-onnx-git        the open-model cut-out module (ONNX Runtime)
+# One build makes two packages (a split package):
+#   omarchy-broadcast-git       the core: everything below that is not the
+#                               module of the other
+#   omarchy-broadcast-onnx-git  the open-model cut-out module (ONNX Runtime)
 # A module package does not depend on one version of the core but on the
 # module interface (the module ABI): the core provides
 # omarchy-broadcast-module-abi=<major>.<minor>, and a module package requires
@@ -38,14 +27,15 @@
 #
 # The core installs the daemon, the command-line client, the systemd user
 # unit, the D-Bus activation file and the documentation. The Omarchy bar
-# widget is a separate project (the omarchy-broadcast-plugin repository) and
-# is not part of these packages. Nothing is enabled: each user runs
-#   systemctl --user enable --now omarchy-broadcastd.service
-# The v4l2loopback device must be configured as in docs/setup/loopback.md;
-# the core ships its modprobe.d line as an example to copy, in
+# widget is a separate project and is not part of these packages. By itself the
+# core enables nothing; when paired with intel-ipu6-camera-ov02c10, that package
+# installs a WirePlumber drop-in (Wants=omarchy-broadcastd.service) and
+# install.sh enables omarchy-broadcastd.service for the installing user.
+# intel-ipu6-camera-ov02c10 configures the v4l2loopback device. The core also
+# ships upstream's modprobe.d line as an example, in
 # /usr/share/doc/omarchy-broadcast/examples/modprobe.d (never in
 # /usr/lib/modprobe.d: one options line per module is allowed, and it would
-# collide with a user's own). omarchy-broadcast.install prints these steps
+# collide with a user's own). omarchy-broadcast.install prints a short note
 # after an install of the core, and a reminder after an upgrade.
 # (The docs/ files named here are installed in /usr/share/doc/omarchy-broadcast.)
 #
@@ -55,9 +45,7 @@
 # in system memory. With an NVIDIA GPU, install cuda as well: under
 # [video] memory = "auto" the daemon takes the CUDA path whenever the driver
 # lists a GPU, and GStreamer's CUDA converters need libnvrtc.so from cuda
-# (or set [video] memory = "system"). The Maxine video and AR module
-# packages depend on cuda (their stages need the CUDA video path), and every
-# Maxine SDK package depends on nvidia-utils.
+# (or set [video] memory = "system").
 #
 # The daemon is built with PipeWire support (cargo feature
 # omarchy-broadcastd/pipewire): it can also offer the camera as a native
@@ -90,19 +78,6 @@
 # audio worker (audio) loads them. Without a module package the daemon simply
 # does not list that module.
 #
-# The NVIDIA Maxine SDKs (Video Effects, AR, Audio Effects) are licensed
-# separately by NVIDIA and are never part of these packages. Each comes, with
-# the os-release shim it needs on distributions NVIDIA does not list, from a
-# package each user builds from their own download with the
-# omarchy-nvidia-sdks repository: maxine-vfx-sdk-local, maxine-ar-sdk-local
-# and maxine-afx-sdk-local, a dependency of the matching module package. The
-# modules load the SDK at run time. No drop-in is needed: at start, the
-# daemon and the audio worker find the SDK environment those packages
-# install (the maxine-*.env file and the shim beside it) and apply it to
-# themselves, and log that they did (OBC_NO_SDK_ENV=1 turns this off). A
-# drop-in copied by hand for an earlier version keeps working, but is no
-# longer needed. Without its SDK a module reports why it cannot run.
-#
 # The open-model cut-out module opens ONNX Runtime (libonnxruntime.so, 1.29 or
 # later) at run time. Its models are not part of this build: each is a
 # package of its own, omarchy-onnx-model-<id>, from the omarchy-onnx-models
@@ -123,14 +98,11 @@
 pkgbase=omarchy-broadcast-git
 pkgname=(
   'omarchy-broadcast-git'
-  'omarchy-broadcast-maxine-vfx-git'
-  'omarchy-broadcast-maxine-ar-git'
-  'omarchy-broadcast-maxine-afx-git'
   'omarchy-broadcast-onnx-git'
 )
 _pkgname=omarchy-broadcast
 pkgver=0.57.7.r120.gc7db697
-pkgrel=2
+pkgrel=3
 # The module ABI (<major>.<minor>) that the core provides and that the module
 # packages require. It must equal OBC_MODULE_ABI_MAJOR.OBC_MODULE_ABI_MINOR in
 # crates/obc-module-abi/include/omarchy_broadcast_module.h; the core's
@@ -180,9 +152,6 @@ optdepends=(
   'pipewire: the optional PipeWire camera node ([pipewire] enabled in config.toml), the optional noise-removed microphone and the microphone host with its audio worker (omarchy-broadcast-mic.service, omarchy-broadcast-audiod)'
   'noise-suppression-for-voice: RNNoise engine for the noise-removed microphone (default)'
   'deepfilternet-ladspa: DeepFilterNet engine for the noise-removed microphone'
-  'omarchy-broadcast-maxine-vfx-git: NVIDIA Maxine video effects module (background blur and replacement, video noise removal)'
-  'omarchy-broadcast-maxine-ar-git: NVIDIA Maxine AR effects module (eye contact)'
-  'omarchy-broadcast-maxine-afx-git: NVIDIA Maxine audio effects module for the microphone'
   'omarchy-broadcast-onnx-git: open-model cut-out module (background blur and replacement with ONNX Runtime)'
   'gst-plugins-bad: WebP background and away images (webpdec)'
   'ffmpeg: animated imports and posters of video backgrounds'
@@ -190,8 +159,7 @@ optdepends=(
 # No LTO: with makepkg's -flto, libspa's build script compiles its C wrapper
 # into GCC LTO bitcode, which rust-lld cannot link (undefined libspa_rs_*).
 options=('!lto')
-# The checkout that holds this PKGBUILD; resolved at build time, so the
-# package builds from wherever the repository is cloned.
+# Pinned upstream commit plus the local IPU6 camera input patch.
 source=("$_pkgname::git+https://github.com/rsd/omarchy-broadcast.git#commit=c7db6970fdb5303a49b7a776ee4901f90f38afbf" 'ipu6-camera.patch')
 sha256sums=('SKIP' 'e3b09b7e38f54d779645d42d7679db824e7aaad15e0ae4e1403b7ef9aa4b029b')
 
@@ -216,20 +184,15 @@ build() {
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release --features omarchy-broadcastd/pipewire \
     -p omarchy-broadcastd -p omarchy-broadcast
-  # The Maxine modules: libraries the daemon loads (no Maxine code is linked
-  # into the daemon).
-  cargo build --frozen --release -p obc-module-maxine -p obc-module-maxine-ar
   # The open-model cut-out module, a library the daemon loads; its own
   # invocation, for the reason given below.
   cargo build --frozen --release -p obc-module-onnx
-  # The audio worker, the LADSPA forwarding plugin (libomarchy_broadcast_mic.so),
-  # the CPU voice module and the Maxine audio module. A separate invocation, as
-  # for the modules above:
+  # The audio worker, the LADSPA forwarding plugin (libomarchy_broadcast_mic.so)
+  # and the CPU voice module. A separate invocation, as for the module above:
   # one invocation unifies the features of its packages. The plugin and the
   # module are libraries the mic host's filter-chain and the worker load.
   cargo build --frozen --release \
-    -p omarchy-broadcast-audiod -p obc-mic-shim -p obc-module-voice-cpu \
-    -p obc-module-afx
+    -p omarchy-broadcast-audiod -p obc-mic-shim -p obc-module-voice-cpu
 }
 
 check() {
@@ -251,7 +214,7 @@ check() {
 package_omarchy-broadcast-git() {
   provides=("$_pkgname" "$_pkgname-module-abi=$_module_abi")
   conflicts=("$_pkgname")
-  # The next steps (loopback, unit, microphone), printed by pacman.
+  # The next steps, printed by pacman.
   install=$_pkgname.install
 
   cd "$_pkgname"
@@ -391,92 +354,6 @@ package_omarchy-broadcast-git() {
 _install_licences() {
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE-MIT LICENSE-APACHE \
     dist/licenses/THIRD-PARTY-NOTICES
-}
-
-package_omarchy-broadcast-maxine-vfx-git() {
-  pkgdesc='NVIDIA Maxine video effects module for omarchy-broadcast: background blur and replacement, video noise removal'
-  license=('MIT OR Apache-2.0' 'ISC')
-  # The module ABI range (see the header). maxine-vfx-sdk-local holds the SDK,
-  # which the module loads at run time, and its environment, which the daemon
-  # applies at start.
-  depends=(
-    "$_pkgname-module-abi>=$_module_abi"
-    "$_pkgname-module-abi<2"
-    'libgcc'
-    'glibc'
-    'cuda'                   # NVRTC for GStreamer's CUDA converters: the stages take CUDA frames
-    'maxine-vfx-sdk-local'
-  )
-  optdepends=()
-  provides=("$_pkgname-maxine-vfx")
-  conflicts=("$_pkgname-maxine-vfx")
-
-  cd "$_pkgname"
-  # The library, and its manifest in the system modules.d directory (it names
-  # the library by absolute path).
-  install -Dm755 -t "$pkgdir/usr/lib/$_pkgname/modules" \
-    target/release/libobc_module_maxine.so
-  install -Dm644 -t "$pkgdir/usr/lib/$_pkgname/modules.d" \
-    crates/obc-module-maxine/maxine-vfx.toml
-  grep -qx 'library = "/usr/lib/omarchy-broadcast/modules/libobc_module_maxine.so"' \
-    "$pkgdir/usr/lib/$_pkgname/modules.d/maxine-vfx.toml" ||
-    { echo 'maxine-vfx.toml: the library path is not the packaged one' >&2; return 1; }
-  _install_licences
-}
-
-package_omarchy-broadcast-maxine-ar-git() {
-  pkgdesc='NVIDIA Maxine AR effects module for omarchy-broadcast: eye contact'
-  license=('MIT OR Apache-2.0' 'ISC')
-  # Likewise, with the AR SDK of maxine-ar-sdk-local.
-  depends=(
-    "$_pkgname-module-abi>=$_module_abi"
-    "$_pkgname-module-abi<2"
-    'libgcc'
-    'glibc'
-    'cuda'                   # NVRTC for GStreamer's CUDA converters: the stages take CUDA frames
-    'maxine-ar-sdk-local'
-  )
-  optdepends=()
-  provides=("$_pkgname-maxine-ar")
-  conflicts=("$_pkgname-maxine-ar")
-
-  cd "$_pkgname"
-  install -Dm755 -t "$pkgdir/usr/lib/$_pkgname/modules" \
-    target/release/libobc_module_maxine_ar.so
-  install -Dm644 -t "$pkgdir/usr/lib/$_pkgname/modules.d" \
-    crates/obc-module-maxine-ar/maxine-ar.toml
-  grep -qx 'library = "/usr/lib/omarchy-broadcast/modules/libobc_module_maxine_ar.so"' \
-    "$pkgdir/usr/lib/$_pkgname/modules.d/maxine-ar.toml" ||
-    { echo 'maxine-ar.toml: the library path is not the packaged one' >&2; return 1; }
-  _install_licences
-}
-
-package_omarchy-broadcast-maxine-afx-git() {
-  pkgdesc='NVIDIA Maxine audio effects module for the omarchy-broadcast microphone: noise and room echo removal, studio voice'
-  license=('MIT OR Apache-2.0' 'ISC')
-  # Likewise, with the Audio Effects SDK of maxine-afx-sdk-local, whose
-  # environment the audio worker applies at start. The worker loads this
-  # module; the daemon only lists its manifest.
-  depends=(
-    "$_pkgname-module-abi>=$_module_abi"
-    "$_pkgname-module-abi<2"
-    'libgcc'
-    'glibc'
-    'maxine-afx-sdk-local'
-  )
-  optdepends=()
-  provides=("$_pkgname-maxine-afx")
-  conflicts=("$_pkgname-maxine-afx")
-
-  cd "$_pkgname"
-  install -Dm755 -t "$pkgdir/usr/lib/$_pkgname/modules" \
-    target/release/libobc_module_afx.so
-  install -Dm644 -t "$pkgdir/usr/lib/$_pkgname/modules.d" \
-    crates/obc-module-afx/maxine-afx.toml
-  grep -qx 'library = "/usr/lib/omarchy-broadcast/modules/libobc_module_afx.so"' \
-    "$pkgdir/usr/lib/$_pkgname/modules.d/maxine-afx.toml" ||
-    { echo 'maxine-afx.toml: the library path is not the packaged one' >&2; return 1; }
-  _install_licences
 }
 
 package_omarchy-broadcast-onnx-git() {

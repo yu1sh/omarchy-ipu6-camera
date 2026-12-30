@@ -1,17 +1,19 @@
 # Intel IPU6 camera stack for the OV02C10 in the Dell XPS 14 9440.
 pkgname=intel-ipu6-camera-ov02c10
 pkgver=1.0.0
-pkgrel=6
+pkgrel=7
 pkgdesc='Intel IPU6 processing driver, camera HAL and GStreamer source for OV02C10 (Meteor Lake)'
 arch=('x86_64')
 url='https://github.com/intel/ipu6-camera-hal'
 license=('GPL-2.0-only' 'Apache-2.0' 'LGPL-2.1-or-later' 'LicenseRef-Intel-IPU6-Binaries')
 depends=('dkms' 'expat' 'gcc-libs' 'glib2' 'glibc' 'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-base'
-         'gst-plugins-good' 'libdrm' 'V4L2LOOPBACK-MODULE')
+         'gst-plugins-good' 'libdrm' 'linux-firmware-intel' 'zlib' 'V4L2LOOPBACK-MODULE')
 makedepends=('autoconf' 'automake' 'cmake' 'libtool' 'pkgconf')
 optdepends=('linux-omarchy-headers: build the driver for the linux-omarchy kernel')
 provides=('ipu6-camera-hal' 'icamerasrc')
 conflicts=('ipu6-camera-hal' 'icamerasrc' 'icamerasrc-git' 'intel-ipu6-camera-bin' 'intel-ipu6-dkms-git')
+# Adjusted by hand on computers with another camera module.
+backup=('etc/camera/ipu6epmtl/libcamhal_profile.xml' 'etc/camera/ipu6epmtl/sensors/ov02c10-uf.xml')
 options=('!debug' '!lto' '!strip')
 _drv=e52f5e8f1da6aac7063358ec85514d603e51e44e
 _hal=7ccab62d133e053c8628f3591b636a761f06c956
@@ -22,19 +24,25 @@ source=("https://github.com/intel/ipu6-drivers/archive/$_drv.tar.gz"
         "https://github.com/intel/ipu6-camera-bins/archive/$_bin.tar.gz"
         "https://github.com/intel/icamerasrc/archive/$_src.tar.gz"
         'dkms.conf' 'psys.mk' '70-intel-ipu6-camera.rules' 'modprobe.conf' 'modules-load.conf'
-        'icamerasrc-device-name-lifetime.patch' 'hal-failed-open.patch' 'psys-linux-7.4.patch')
+        'icamerasrc-device-name-lifetime.patch' 'hal-failed-open.patch' 'psys-linux-7.4.patch'
+        '50-ipu6-camera.conf' '30-omarchy-broadcast.conf'
+        '95-intel-ipu6-psys-check.hook' 'check-dkms')
 sha256sums=('510c303b712a9808af79d2ec6cc21d60861ed9a5fa34fa021fa3c2285ed3db9f'
             'e16b937b01652ebcb09c1c1801e43e6e7a6c336c16b0332a57d4bc4a518503d7'
             'c3364424576064912e3d40fd34c25c32a95f634be24b1b0011b2551c042170d5'
             'e5a985865374bf6b9ae0fdb51c42295b3834ca6f9da5a764c4690e5daadb28b3'
-            'ee7bb7f56acf26b067be168a31e49b54aac8d2499cd1eb646a553b9e45f21d59'
+            '607550be54bbe0c85b3e688c743c2ca998b219a6eddd7972e2c9c15aa6978a73'
             '85875d8cb787ce31e22e649c0f4b1cf814a5f72ed53acffe2f81d3b6e302472d'
             '95a6c37fc49a031e95ca3590bdb0f3046e4dfbdc9e7b4c2dd22b6ca57a7f33ce'
             '22c84d7f5eeea6a427aa70e41929ec7468756d61d631e390ef9a3a46d37b0253'
             'bb87430ef8c13d597c0ffb202d001b59bb865a2637fbf2c612e977a379b06270'
             '47df44dd61628496df4967b9a06cab8be63a10f0ddc2141eab54137db42245f6'
             '9023b9601b52dca4418b921f9654a606a539b7273f4ed597561e6838109a0fb8'
-            'a651aa34b45eb3065c027167340a1802ae7379914006e11818e4978f89422673')
+            'a651aa34b45eb3065c027167340a1802ae7379914006e11818e4978f89422673'
+            'cbf449bc2fcd4cd3d61edc53ffd9e93b112f0556422246c5bb6405ad566e4be8'
+            '80005c2ae296db2ead71ea2604ea3e75b56af391af373f4101d858b4d5e1cc4f'
+            'bcd58872e1fec90ea34c463ff6c8d6ecf8796ec952f02a48937b892f485fcbc4'
+            'be0e7a662393d6a8ed55b9d0e5ba3776d0adc3fe9efe14f2fca97107a422ddc1')
 _plat=ipu6epmtl
 
 prepare() {
@@ -57,6 +65,13 @@ prepare() {
 }
 
 build() {
+  # Your own setting for parallel jobs wins; the linker needs memory, so stop at 8.
+  if [[ -z ${CMAKE_BUILD_PARALLEL_LEVEL:-} && -z ${MAKEFLAGS:-} ]]; then
+    local jobs; jobs=$(nproc)
+    export CMAKE_BUILD_PARALLEL_LEVEL=$((jobs < 8 ? jobs : 8))
+  fi
+  export MAKEFLAGS=${MAKEFLAGS:--j$CMAKE_BUILD_PARALLEL_LEVEL}
+
   # A staging root lets the HAL and the plugin find libraries that are not installed yet.
   local stage=$srcdir/stage bins=$srcdir/ipu6-camera-bins-$_bin
   rm -rf "$stage"; mkdir -p "$stage/usr"
@@ -71,7 +86,7 @@ build() {
     -DBUILD_CAMHAL_ADAPTOR=ON -DBUILD_CAMHAL_PLUGIN=ON -DIPU_VERSIONS=$_plat -DUSE_PG_LITE_PIPE=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_C_FLAGS="$CFLAGS" -DCMAKE_CXX_FLAGS="$CXXFLAGS"
-  cmake --build "$srcdir/build-hal" -j8
+  cmake --build "$srcdir/build-hal"
   DESTDIR="$stage" cmake --install "$srcdir/build-hal"
   sed -i "s|^prefix=.*|prefix=$stage/usr|" "$stage/usr/lib/pkgconfig/libcamhal.pc"
 
@@ -80,7 +95,7 @@ build() {
   export CHROME_SLIM_CAMHAL=ON
   CPPFLAGS="$CPPFLAGS -I$inc -I$inc/api -I$inc/utils" LDFLAGS="$LDFLAGS -L$stage/usr/lib" \
     ./autogen.sh --prefix=/usr --enable-gstdrmformat=yes
-  make -j8
+  make
 }
 
 package() {
@@ -104,10 +119,10 @@ package() {
   # Only the processing driver (psys); every other module comes from the kernel.
   local d=$pkgdir/usr/src/intel-ipu6-psys-$pkgver s=$srcdir/ipu6-drivers-$_drv
   install -d "$d"
-  cp -r "$s/drivers/media/pci/intel/ipu6/psys" "$d/psys"
+  cp -R "$s/drivers/media/pci/intel/ipu6/psys" "$d/psys"
   cp "$s"/drivers/media/pci/intel/ipu6/*.h "$s"/drivers/media/pci/intel/*.h "$d/"
-  cp -r "$s/include" "$d/include"
-  cp -r "$s/drivers/media/pci/intel/ipu6/linux-7.4" "$d/linux-7.4"
+  cp -R "$s/include" "$d/include"
+  cp -R "$s/drivers/media/pci/intel/ipu6/linux-7.4" "$d/linux-7.4"
   install -m644 "$srcdir/psys.mk" "$d/psys/Makefile"
   install -m644 "$srcdir/dkms.conf" "$d/dkms.conf"
   sed -i "s/@VERSION@/$pkgver/" "$d/dkms.conf"
@@ -116,5 +131,17 @@ package() {
   install -Dm644 "$srcdir/70-intel-ipu6-camera.rules" "$lib/udev/rules.d/70-intel-ipu6-camera.rules"
   install -Dm644 "$srcdir/modprobe.conf" "$lib/modprobe.d/intel-ipu6-camera.conf"
   install -Dm644 "$srcdir/modules-load.conf" "$lib/modules-load.d/intel-ipu6-camera.conf"
-  install -Dm644 "$srcdir/ipu6-camera-bins-$_bin/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.ipu6-camera-bins"
+
+  # Only this camera's daemon may open the sensor, and WirePlumber has to start after it.
+  install -Dm644 "$srcdir/50-ipu6-camera.conf" "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/50-ipu6-camera.conf"
+  install -Dm644 "$srcdir/30-omarchy-broadcast.conf" "$lib/systemd/user/wireplumber.service.d/30-omarchy-broadcast.conf"
+
+  install -Dm644 "$srcdir/95-intel-ipu6-psys-check.hook" "$pkgdir/usr/share/libalpm/hooks/95-intel-ipu6-psys-check.hook"
+  install -Dm755 "$srcdir/check-dkms" "$lib/omarchy-ipu6-camera/check-dkms"
+
+  local licences=$pkgdir/usr/share/licenses/$pkgname
+  install -Dm644 "$srcdir/ipu6-camera-bins-$_bin/LICENSE" "$licences/LICENSE.ipu6-camera-bins"
+  install -Dm644 "$srcdir/ipu6-camera-hal-$_hal/LICENSE" "$licences/LICENSE.ipu6-camera-hal"
+  install -Dm644 "$srcdir/icamerasrc-$_src/LICENSE" "$licences/LICENSE.icamerasrc"
+  install -Dm644 "$srcdir/ipu6-drivers-$_drv/LICENSE" "$licences/LICENSE.ipu6-drivers"
 }

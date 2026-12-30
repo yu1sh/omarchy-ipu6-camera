@@ -1,0 +1,14 @@
+# After 70-dkms-install.hook, which reports a kernel without the driver as a success.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/src/intel-ipu6-psys-*/dkms.conf
+Target = usr/lib/modules/*/build/include/
+Target = usr/lib/modules/*/modules.order
+
+[Action]
+Description = Checking the IPU6 camera driver...
+When = PostTransaction
+Exec = /usr/lib/omarchy-ipu6-camera/check-dkms
+NeedsTargets
