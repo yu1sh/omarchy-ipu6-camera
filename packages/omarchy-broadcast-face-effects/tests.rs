@@ -164,6 +164,31 @@ fn a_new_source_does_not_get_the_face_of_the_old_one() {
     }
 }
 
+#[test]
+fn an_error_does_not_leave_older_pictures_behind() {
+    let picture = || worker::Done {
+        frame: ec_core::Frame::new(2, 2, ec_core::PixelFormat::Nv12, vec![0; 6], 0).unwrap(),
+        time: 0.0,
+        face: None,
+    };
+    let (results, done) = std::sync::mpsc::channel();
+    for result in [Err("no face model".into()), Ok(picture()), Ok(picture())] {
+        results.send(result).unwrap();
+    }
+    let mut worker = Worker::waiting(done, 3);
+    worker.discard_pending().unwrap();
+    // Nothing is in the works, and nothing old is left to be taken for new.
+    assert!(worker.finished(0).unwrap().is_none());
+}
+
+#[test]
+fn discarding_reports_a_thread_that_ended() {
+    let (results, done) = std::sync::mpsc::channel();
+    results.send(Err("no face model".into())).unwrap();
+    drop(results);
+    assert!(Worker::waiting(done, 2).discard_pending().is_err());
+}
+
 /// `FACE_NV12` names a 1920x1080 NV12 picture with one face in it.
 #[test]
 #[ignore = "needs a picture, and measures"]

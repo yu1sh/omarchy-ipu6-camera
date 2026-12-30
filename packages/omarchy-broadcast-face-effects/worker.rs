@@ -124,6 +124,17 @@ impl Worker {
         Worker::spawn(models)
     }
 
+    /// A worker without a thread, that waits for `in_flight` results from `done`.
+    #[cfg(test)]
+    pub fn waiting(done: Receiver<Result<Done, String>>, in_flight: usize) -> Worker {
+        Worker {
+            orders: None,
+            done,
+            thread: None,
+            in_flight,
+        }
+    }
+
     fn spawn(mut models: Models) -> Result<Worker, String> {
         let (orders, todo) = channel();
         let (finished, done) = channel();
@@ -166,6 +177,15 @@ impl Worker {
         orders
             .send(order)
             .map_err(|_| "the face thread ended".into())
+    }
+
+    /// Waits for the jobs in the works and drops them, with their errors: they are of an old source.
+    pub fn discard_pending(&mut self) -> Result<(), String> {
+        while self.in_flight > 0 {
+            let _ = self.done.recv().map_err(|_| "the face thread ended")?;
+            self.in_flight -= 1;
+        }
+        Ok(())
     }
 
     /// The oldest finished picture. Waits for one while more than `behind` are in the works.

@@ -300,12 +300,8 @@ impl Instance for Chain {
 
     fn reset_temporal(&mut self) -> Result<Vec<String>, Error> {
         // What is in the works is of the old source.
-        while self
-            .worker
-            .as_mut()
-            .is_some_and(|w| matches!(w.finished(0), Ok(Some(_))))
-        {}
         if let Some(w) = &mut self.worker {
+            w.discard_pending().map_err(failed)?;
             w.reset().map_err(failed)?;
         }
         if let Some(f) = &mut self.framer {

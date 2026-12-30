@@ -1,6 +1,6 @@
 pkgname=omarchy-broadcast-face-effects
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Eye contact and automatic framing for omarchy-broadcast, on the CPU'
 arch=('x86_64')
 url='https://github.com/yu1sh/omarchy-ipu6-camera'
@@ -17,10 +17,10 @@ sha256sums=('624c94b4b7ddb34b2636ba83a846c87af36ed0508a4ca7c005669281f9aa94b1'
             '68538fb1da2371fec3349cc73fdde33891e7a85316851510531941a6d9c8369d'
             'dfcd5cdf703fa2bd84f2828a5f9ed4cf37a9cde327885f40d325b7a4b4e04a02'
             '46a6a257e69b70ddd2d21fab90789e79f3a63efc0ef6a7735ee358a00f1ccb87'
-            '4ebc07c3f83af6f8d39c3cc2efe98486659624e0f081c1681d3e776c972b2731'
+            'e82115c2762781d80a947a061adbb3c88a852b38160d3c1b1babcc48197b88bd'
             '606cd95a47c4e4320db2d2246f6677845f84fe932878e2f945add88941703c6e'
-            'd4f7e01821d41af27d543af29cb4be2747ded9ee429c93eefc39d52ddba20e21'
-            '9108fd56757fa7b094476700b9139592963912d377052e9764c4e9ac030d8d03'
+            'baca3d59c5b482882c67063efa6ea9114ea1f95fb9c321185b701e05073874c7'
+            'cdef58f33cc76212cc61bfdcc64721df7d82719e3f48615c0b8c0c2c636428aa'
             'f42d36d22e157ff2d3aec0c01b8e62eafd961b912663c185f2699d0c78d1c1dc'
             '199ec9e7032689b51b4b45cbe4757e4f19ae128197e056ddbea8cab34fdc81da')
 

@@ -1,0 +1,59 @@
+#!/bin/bash
+# Warns about kernels that have no intel-ipu6-psys driver, and says what to do.
+# Reads the changed paths of a pacman transaction, one per line. It only reports:
+# it repairs nothing, and always succeeds so that a kernel update is never held up.
+
+module=intel-ipu6-psys
+declare -A kernels=()
+while read -r path; do
+  case $path in
+    usr/src/"$module"-*/dkms.conf)
+      for order in /usr/lib/modules/*/modules.order; do
+        [ -e "$order" ] || continue
+        order=${order%/modules.order}
+        kernels[${order##*/}]=1
+      done ;;
+    usr/lib/modules/*/*)
+      path=${path#usr/lib/modules/}
+      kernels[${path%%/*}]=1 ;;
+  esac
+done
+
+# The value of a setting in the dkms.conf of the installed driver.
+setting() { sed -n "s/^$1=\"\(.*\)\"\$/\1/p" /usr/src/"$module"-*/dkms.conf 2>/dev/null | tail -n 1; }
+min=$(setting BUILD_EXCLUSIVE_KERNEL_MIN)
+max=$(setting BUILD_EXCLUSIVE_KERNEL_MAX)
+# Whether version $1 is older than version $2.
+older() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; }
+
+for kernel in "${!kernels[@]}"; do
+  # Without modules.order the kernel was removed, or only its headers are there.
+  [ -e "/usr/lib/modules/$kernel/modules.order" ] || continue
+  if ! status=$(dkms status "$module" -k "$kernel" 2>&1); then
+    printf '==> WARNING: could not ask dkms about the IPU6 camera driver for kernel %s:\n%s\n' "$kernel" "$status" >&2
+    continue
+  fi
+  [[ $status != *": installed"* ]] || continue
+
+  version=${kernel%%-*}
+  if [ -n "$min" ] && older "$version" "$min"; then
+    why="The driver supports Linux ${min%.*} and later, and this kernel is older."
+    fix="Start a kernel from ${min%.*} to ${max%.*} to use the camera."
+  elif [ -n "$max" ] && older "$max" "$version"; then
+    why="The driver supports kernels up to Linux ${max%.*}, and this one is newer."
+    fix="Start an older kernel, or update omarchy-ipu6-camera (git pull, then ./install.sh)."
+  elif [ ! -d "/usr/lib/modules/$kernel/build/include" ]; then
+    why="The headers of this kernel are missing."
+    fix="Install its headers package, then run: sudo dkms autoinstall -k \"$kernel\""
+  else
+    why="The driver was not built, or the build failed."
+    fix="To build it and see why, run: sudo dkms autoinstall -k \"$kernel\"
+    Until it builds, start an older kernel, or update omarchy-ipu6-camera (git pull, then ./install.sh)."
+  fi
+  cat >&2 <<EOF
+==> WARNING: the built-in camera will not work with kernel $kernel: it has no $module driver.
+    $why
+    $fix
+EOF
+done
+exit 0
