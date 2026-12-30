@@ -191,7 +191,7 @@ elif [ "$kernel" != "$release" ]; then
   echo "Skipped: kernel $kernel is installed, but $release is running. The new version starts after a restart."
 elif [ -d /sys/module/v4l2loopback ]; then
   echo "Sound may pause until the installation is done."
-  daemon= wp=
+  daemon='' wp=''
   ! systemctl --user is-active -q omarchy-broadcastd.service || daemon=1
   ! systemctl --user is-active -q wireplumber.service || wp=1
   trap restore EXIT
@@ -265,11 +265,11 @@ fi
 echo
 [ -z "$changed" ] || echo "Now restart the computer, then choose \"Omarchy Broadcast\" as the camera in your apps."
 has_browser_pipewire_flag() {
-  local file
+  local file active_flags
   for file in "$conf"/{chrome,chromium,brave}-flags.conf; do
     [ -r "$file" ] || continue
-    grep -v '^[[:space:]]*#' "$file" |
-      grep -qE '(^|[[:space:]])--enable-features=([^[:space:]]*,)?WebRtcPipeWireCamera(,|[[:space:]]|$)' && return 0
+    active_flags=$(grep -v '^[[:space:]]*#' "$file" || true)
+    grep -qE '(^|[[:space:]])--enable-features=([^[:space:]]*,)?WebRtcPipeWireCamera(,|[[:space:]]|$)' <<<"$active_flags" && return 0
   done
   return 1
 }

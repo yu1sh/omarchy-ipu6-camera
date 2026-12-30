@@ -22,6 +22,7 @@ section() { printf '\n== %s\n' "$1"; }
 row() { printf '%-38s %s\n' "$1" "$2"; }
 have() { command -v "$1" >/dev/null; }
 read_file() { cat "$1" 2>/dev/null || echo "${2:-unknown}"; }
+# shellcheck disable=SC2001
 quote() { sed 's/[][\.*^$|(){}+?&#\\]/\\&/g' <<<"$1"; }
 home_re=$(quote "$HOME")
 user_raw=$(id -un) host_raw=$(uname -n)
@@ -55,7 +56,7 @@ echo "omarchy-ipu6-camera doctor (no settings changed; temporary files only)"
 
 section "1. Hardware"
 row "Computer" "$(read_file /sys/class/dmi/id/sys_vendor) $(read_file /sys/class/dmi/id/product_name)"
-ipu= ipu_supported=
+ipu='' ipu_supported=''
 for dev in /sys/bus/pci/devices/*; do
   [ "$(read_file "$dev/vendor")" = 0x8086 ] || continue
   id=$(read_file "$dev/device"); id=${id#0x}
@@ -67,7 +68,7 @@ for dev in /sys/bus/pci/devices/*; do
   esac
 done
 [ -n "$ipu" ] || row "Image processor" "no Intel IPU6 or IPU7 found"
-sensor= sensor_i2c=
+sensor='' sensor_i2c=''
 for dev in /sys/bus/acpi/devices/{OVTI,HIMX,INT3537}*; do
   # The firmware lists every sensor of the series. 15 means that it is in this computer.
   [ "$(read_file "$dev/status" 0)" = 15 ] || continue
