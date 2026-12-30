@@ -1,4 +1,5 @@
 dist/
+.dist.tmp.*/
 packages/*/*.tar.*
 packages/*/*.onnx
 packages/*/*-LICENSE

@@ -1,0 +1,52 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git shellcheck
+      - uses: actions/checkout@v5
+      - name: Check the scripts and recipes
+        run: |
+          useradd -m builder
+          chown -R builder: .
+          runuser -u builder -- ./scripts/check.sh --require-shellcheck
+
+  face-effects:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git rust onnxruntime-cpu
+      - uses: actions/checkout@v5
+      - name: Build and test
+        run: |
+          useradd -m builder
+          chown -R builder: .
+          runuser -u builder -- ./scripts/check.sh --rust
+
+  ipu6-patch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: >-
+          pacman -Syu --noconfirm --needed base-devel git rust clang glib2 gstreamer
+          gst-plugins-base-libs gst-plugins-good gst-plugins-bad-libs libpipewire alsa-lib
+      - uses: actions/checkout@v5
+      - name: Apply ipu6-camera.patch and test the camera discovery
+        run: |
+          useradd -m builder
+          chown -R builder: .
+          # Without the loopback kernel module, which a container cannot use: hence --nodeps.
+          runuser -u builder -- bash -euo pipefail -c '
+            cd packages/omarchy-broadcast-ipu6
+            makepkg --nobuild --nodeps --noconfirm
+            cd src/omarchy-broadcast
+            cargo test --frozen -p obc-pipeline ipu6_camera_is_listed_with_its_modes | tee /tmp/test.log
+            # A renamed test would match nothing and still succeed.
+            grep -Fq "ipu6_camera_is_listed_with_its_modes ... ok" /tmp/test.log'
